@@ -22,6 +22,7 @@ import { getInboxInvitesPath, getInboxNotificationsPath } from '../pathUtils';
 import InviteSound from '../../../../public/sound/invite.ogg';
 import NotificationSound from '../../../../public/sound/notification.ogg';
 import { useSound } from '../../hooks/useSound';
+import { AndroidPushNotifications } from './AndroidPushNotifications';
 
 function SystemEmojiFeature() {
   const [twitterEmoji] = useSetting('twitterEmoji');
@@ -187,6 +188,7 @@ export function ClientNonUIFeatures() {
       <FaviconUpdater />
       <InviteNotifications />
       <MessageNotifications />
+      <AndroidPushNotifications />
     </>
   );
 }

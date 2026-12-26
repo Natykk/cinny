@@ -8,6 +8,7 @@ Please see LICENSE file in root of repository for full details.
 */
 
 import React, { useCallback } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { Box, Text, Switch, Button, color, Spinner } from 'folds';
 import { postPushersSet } from 'neurone/lib/api/matrix/client/v3/pushers';
 import { PusherData } from 'neurone/lib/api/types';
@@ -106,7 +107,9 @@ export function SystemNotification() {
   const { features } = useClientConfig();
   const showEmailNotification = features?.emailNotifications !== false;
 
-  const notifPermission = usePermissionState('notifications', getNotificationState());
+  const webPermission = usePermissionState('notifications', getNotificationState());
+  // The Android WebView has no Notification API, the native plugin asks for the permission.
+  const notifPermission = Capacitor.isNativePlatform() ? 'granted' : webPermission;
   const [showNotifications, setShowNotifications] = useSetting('showNotifications');
   const [isNotificationSounds, setIsNotificationSounds] = useSetting('isNotificationSounds');
 
