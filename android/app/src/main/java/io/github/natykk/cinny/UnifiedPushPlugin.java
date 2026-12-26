@@ -17,8 +17,6 @@ import org.unifiedpush.android.connector.UnifiedPush;
 
 import java.util.List;
 
-import kotlin.Unit;
-
 @CapacitorPlugin(
     name = "UnifiedPush",
     permissions = @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS })
@@ -26,6 +24,7 @@ import kotlin.Unit;
 public class UnifiedPushPlugin extends Plugin {
 
     static final String INSTANCE = "default";
+    private static final String NTFY = "io.heckel.ntfy";
 
     private static volatile UnifiedPushPlugin current;
     private static volatile boolean foreground;
@@ -38,6 +37,12 @@ public class UnifiedPushPlugin extends Plugin {
         UnifiedPushPlugin plugin = current;
         if (plugin == null) return;
         plugin.notifyListeners("endpoint", new JSObject().put("url", url), true);
+    }
+
+    static void emitFailure(String reason) {
+        UnifiedPushPlugin plugin = current;
+        if (plugin == null) return;
+        plugin.notifyListeners("registrationFailed", new JSObject().put("reason", reason), true);
     }
 
     @Override
@@ -87,25 +92,42 @@ public class UnifiedPushPlugin extends Plugin {
         registerWithDistributor(call);
     }
 
+    /** Like Element X: pick a distributor explicitly, then register. */
     private void registerWithDistributor(PluginCall call) {
-        UnifiedPush.tryUseCurrentOrDefaultDistributor(getActivity(), success -> {
-            if (!success) {
-                List<String> distributors = UnifiedPush.getDistributors(getContext());
-                if (distributors.isEmpty()) {
-                    call.reject("No UnifiedPush distributor installed (ntfy for example)");
-                    return Unit.INSTANCE;
-                }
-                UnifiedPush.saveDistributor(getContext(), distributors.get(0));
-            }
-            UnifiedPush.register(getContext(), INSTANCE, null, null);
-            call.resolve();
-            return Unit.INSTANCE;
-        });
+        List<String> distributors = UnifiedPush.getDistributors(getContext());
+        if (distributors.isEmpty()) {
+            call.reject("Aucun distributeur UnifiedPush détecté : installez ntfy");
+            return;
+        }
+        String distributor = UnifiedPush.getSavedDistributor(getContext());
+        if (distributor == null || !distributors.contains(distributor)) {
+            distributor = distributors.contains(NTFY) ? NTFY : distributors.get(0);
+        }
+        UnifiedPush.saveDistributor(getContext(), distributor);
+        UnifiedPush.register(getContext(), INSTANCE, null, null);
+        call.resolve(new JSObject().put("distributor", distributor));
+    }
+
+    /** Lets the push service fetch the content of an event while the app is closed. */
+    @PluginMethod
+    public void setSession(PluginCall call) {
+        String baseUrl = call.getString("baseUrl");
+        String accessToken = call.getString("accessToken");
+        if (baseUrl == null || accessToken == null) {
+            call.reject("baseUrl and accessToken are required");
+            return;
+        }
+        CinnyPushService.session(getContext()).edit()
+            .putString("baseUrl", baseUrl)
+            .putString("accessToken", accessToken)
+            .apply();
+        call.resolve();
     }
 
     @PluginMethod
     public void unregister(PluginCall call) {
         UnifiedPush.unregister(getContext(), INSTANCE);
+        CinnyPushService.session(getContext()).edit().clear().apply();
         call.resolve();
     }
 }

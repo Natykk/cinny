@@ -12,6 +12,7 @@ import { Capacitor } from '@capacitor/core';
 import { Box, Text, Switch, Button, color, Spinner } from 'folds';
 import { postPushersSet } from 'neurone/lib/api/matrix/client/v3/pushers';
 import { PusherData } from 'neurone/lib/api/types';
+import { useAtomValue, useSetAtom } from 'jotai';
 import { SequenceCard } from '../../../components/sequence-card';
 import { SequenceCardStyle } from '../styles.css';
 import { SettingTile } from '../../../components/setting-tile';
@@ -21,6 +22,11 @@ import { getNotificationState, usePermissionState } from '../../../hooks/usePerm
 import { useEmailNotifications } from '../../../hooks/useEmailNotifications';
 import { AsyncStatus, useAsyncCallback } from '../../../hooks/useAsyncCallback';
 import { useClient } from '../../../hooks/useClient';
+import {
+  pushRetryAtom,
+  pushStatusAtom,
+  sendTestPush,
+} from '../../../pages/client/AndroidPushNotifications';
 
 function EmailNotification() {
   const ct = useClient();
@@ -103,6 +109,41 @@ function EmailNotification() {
   );
 }
 
+function AndroidPushStatus() {
+  const status = useAtomValue(pushStatusAtom);
+  const setRetry = useSetAtom(pushRetryAtom);
+  const [testState, test] = useAsyncCallback(sendTestPush);
+
+  return (
+    <SettingTile
+      title="Notifications push (UnifiedPush)"
+      description={
+        <>
+          <Text
+            as="span"
+            size="T200"
+            style={status.error ? { color: color.Critical.Main } : undefined}
+          >
+            {status.message}
+          </Text>
+          {testState.status === AsyncStatus.Success && ' — test envoyé'}
+          {testState.status === AsyncStatus.Error && ` — ${String(testState.error)}`}
+        </>
+      }
+      after={
+        <Box gap="200">
+          <Button size="300" radii="300" onClick={() => setRetry((n) => n + 1)}>
+            <Text size="B300">Réessayer</Text>
+          </Button>
+          <Button size="300" radii="300" onClick={() => test().catch(() => undefined)}>
+            <Text size="B300">Tester</Text>
+          </Button>
+        </Box>
+      }
+    />
+  );
+}
+
 export function SystemNotification() {
   const { features } = useClientConfig();
   const showEmailNotification = features?.emailNotifications !== false;
@@ -153,6 +194,7 @@ export function SystemNotification() {
             )
           }
         />
+        {Capacitor.isNativePlatform() && <AndroidPushStatus />}
       </SequenceCard>
       <SequenceCard
         className={SequenceCardStyle}
