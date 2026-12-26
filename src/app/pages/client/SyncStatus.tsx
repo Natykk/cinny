@@ -15,6 +15,7 @@ import { useClient } from '../../hooks/useClient';
 import { getAttemptDelaySec, useRecoveryAttempt } from '../../hooks/useRecoveryAttempt';
 import { useSecondsCountdown } from '../../hooks/useSecondsCountdown';
 import { useNetworkOnlineCallback } from '../../hooks/useNetwork';
+import { useDocumentVisibilityChange } from '../../hooks/useDocumentVisibilityChange';
 
 type StatusBarProps = {
   variant: ContainerColorType;
@@ -85,6 +86,18 @@ export function SyncStatus() {
   const handleRecover = useCallback(() => ct.sync.controller.recover(), [ct]);
 
   useNetworkOnlineCallback(handleRecover);
+
+  // Mobile systems suspend background apps, which breaks the sync request.
+  // Retry as soon as the app is back instead of waiting for the countdown.
+  useDocumentVisibilityChange(
+    useCallback(
+      (visible: boolean) => {
+        const [error] = ct.sync.observable.read ?? [];
+        if (visible && error) handleRecover();
+      },
+      [ct, handleRecover]
+    )
+  );
 
   if (connecting) {
     return (
