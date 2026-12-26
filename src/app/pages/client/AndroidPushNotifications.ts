@@ -10,7 +10,12 @@ import { useSetting } from '../../state/hooks/settings';
 type UnifiedPushPlugin = {
   register(): Promise<{ distributor: string }>;
   unregister(): Promise<void>;
-  setSession(session: { baseUrl: string; accessToken: string }): Promise<void>;
+  setSession(session: {
+    baseUrl: string;
+    accessToken: string;
+    userId?: string;
+  }): Promise<void>;
+  testNotification(): Promise<void>;
   addListener(
     event: 'endpoint',
     listener: (data: { url: string }) => void
@@ -41,7 +46,11 @@ export const pushRetryAtom = atom(0);
 export const sendTestPush = async (): Promise<void> => {
   const pushkey = localStorage.getItem(PUSHKEY_STORAGE);
   const gateway = localStorage.getItem(GATEWAY_STORAGE);
-  if (!pushkey || !gateway) throw new Error('Aucun pusher enregistré');
+  if (!pushkey || !gateway) {
+    // Embedded mode: no gateway involved, ask the native side directly.
+    await UnifiedPush.testNotification();
+    return;
+  }
   const response = await fetch(gateway, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -100,10 +109,12 @@ export function AndroidPushNotifications() {
       if (pushkey) {
         ct.requestAuthJSON(postPushersSet({ body: { pushkey, app_id: APP_ID, kind: null } }))
           .then(() => localStorage.removeItem(PUSHKEY_STORAGE))
-          .then(() => UnifiedPush.unregister())
-          .then(() => setStatus({ error: false, message: 'Désactivé' }))
-          .catch((e) => console.warn('Failed to disable push notifications', e));
+          .catch((e) => console.warn('Failed to remove pusher', e));
       }
+      // Also stops the embedded sync service.
+      UnifiedPush.unregister()
+        .then(() => setStatus({ error: false, message: 'Désactivé' }))
+        .catch((e) => console.warn('Failed to disable push notifications', e));
       return undefined;
     }
 
@@ -149,8 +160,14 @@ export function AndroidPushNotifications() {
         await UnifiedPush.setSession({
           baseUrl: ct.session.baseUrl,
           accessToken: ct.session.accessToken,
+          userId: ct.session.userId,
         });
         const { distributor } = await UnifiedPush.register();
+        if (distributor === 'embedded') {
+          // No UnifiedPush distributor: the app keeps its own background sync.
+          setStatus({ error: false, message: 'Actif (service intégré)' });
+          return;
+        }
         timeout = window.setTimeout(
           () => fail(`Aucune adresse reçue de ${distributor}`),
           ENDPOINT_TIMEOUT_MS
